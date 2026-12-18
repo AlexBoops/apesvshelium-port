@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+    <title>Google Docs</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+
+    <!-- In-memory IndexedDB shim for opaque/sandboxed origins -->
+    <script>
+      (function () {
+        var blocked = false;
+        try {
+          if (location.protocol === "file:" || location.origin === "null" || !window.indexedDB) {
+            blocked = true;
+          }
+        } catch (e) {
+          blocked = true;
+        }
+        if (!blocked) return;
+
+        var stores = new Map();
+        var indexes = new Map();
+
+        function fire(fn, target) {
+          if (typeof fn === "function") {
+            fn.call(target, { target: target, currentTarget: target, srcElement: target });
+          }
+        }
+        function asyncReq(val, tx) {
+          var req = { result: val, error: null, onsuccess: null, onerror: null };
+          setTimeout(function () {
+            fire(req.onsuccess, req);
+            if (tx) fire(tx.oncomplete, tx);
+          }, 0);
+          return req;
+        }
+        function makeStore(kv, idxSet, tx) {
+          var idxObj = {
+            get: function (k) { return asyncReq(kv.get(k), tx); },
+            getAll: function () { return asyncReq(Array.from(kv.values()), tx); },
+            getAllKeys: function () { return asyncReq(Array.from(kv.keys()), tx); },
+            openCursor: function () { return asyncReq(null, tx); },
+            openKeyCursor: function () { return asyncReq(null, tx); }
+          };
+          return {
+            indexNames: {
+              contains: function (n) { return idxSet.has(n); },
+              item: function (i) { return Array.from(idxSet)[i] || null; },
+              get length() { return idxSet.size; }
+            },
+            createIndex: function (n) { if (n) idxSet.add(n); return idxObj; },
+            index: function () { return idxObj; },
+            get: function (k) { return asyncReq(kv.get(k), tx); },
+            getAll: function () { return asyncReq(Array.from(kv.values()), tx); },
+            getAllKeys: function () { return asyncReq(Array.from(kv.keys()), tx); },
+            put: function (v, k) {
+              var key = k !== undefined ? k : (v && v.url ? v.url : String(kv.size));
+              kv.set(key, v);
+              return asyncReq(key, tx);
+            },
+            add: function (v, k) {
+              var key = k !== undefined ? k : (v && v.url ? v.url : String(kv.size));
+              kv.set(key, v);
+              return asyncReq(key, tx);
+            },
+            delete: function (k) { kv.delete(k); return asyncReq(undefined, tx); },
+            clear: function () { kv.clear(); return asyncReq(undefined, tx); },
+            openCursor: function () { return asyncReq(null, tx); },
+            openKeyCursor: function () { return asyncReq(null, tx); }
+          };
+        }
+        var fakeIDB = {
+          open: function (name) {
+            var req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, transaction: null };
+            setTimeout(function () {
+              if (!stores.has(name)) stores.set(name, new Map());
+              if (!indexes.has(name)) indexes.set(name, new Map());
+              var storeMap = stores.get(name);
+              var idxMap = indexes.get(name);
+              function ensure(s) {
+                if (!storeMap.has(s)) storeMap.set(s, new Map());
+                if (!idxMap.has(s)) idxMap.set(s, new Set());
+              }
+              var db = {
+                name: name,
+                version: 1,
+                objectStoreNames: {
+                  contains: function (s) { return storeMap.has(s); },
+                  item: function (i) { return Array.from(storeMap.keys())[i] || null; },
+                  get length() { return storeMap.size; }
+                },
+                createObjectStore: function (s) { ensure(s); return makeStore(storeMap.get(s), idxMap.get(s), null); },
+                deleteObjectStore: function (s) { storeMap.delete(s); idxMap.delete(s); },
+                transaction: function (storeArg) {
+                  var first = Array.isArray(storeArg) ? storeArg[0] : storeArg;
+                  ensure(first);
+                  var tx = {
+                    db: db,
+                    oncomplete: null,
+                    onerror: null,
+                    onabort: null,
+                    objectStore: function (n) {
+                      var targetName = n || first;
+                      ensure(targetName);
+                      return makeStore(storeMap.get(targetName), idxMap.get(targetName), tx);
+                    }
+                  };
+                  return tx;
+                },
+                close: function () {}
+              };
+              req.result = db;
+              req.transaction = db.transaction("__upgrade__");
+              fire(req.onupgradeneeded, req);
+              fire(req.onsuccess, req);
+            }, 0);
+            return req;
+          },
+          deleteDatabase: function (name) {
+            stores.delete(name);
+            indexes.delete(name);
+            return asyncReq(undefined, null);
+          }
+        };
+        try {
+          Object.defineProperty(window, "indexedDB", { value: fakeIDB, configurable: true });
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Multi-CDN Fallback + .part0001..0003 Data Chunk Stitcher -->
+    <script>
+      (function () {
+        var MIRRORS = [
+          "https://cdn.jsdelivr.net/gh/AlexBoops/apesvshelium-port@main/",
+          "https://raw.githubusercontent.com/AlexBoops/apesvshelium-port/main/"
+        ];
+        window.__AVH_MIRRORS = MIRRORS;
+
+        var DATA_REL = "Build/ApesvsHeliumExport-Port.data.unityweb";
+        var DATA_PARTS = [
+          "Build/ApesvsHeliumExport-Port.data.unityweb.part0001",
+          "Build/ApesvsHeliumExport-Port.data.unityweb.part0002",
+          "Build/ApesvsHeliumExport-Port.data.unityweb.part0003"
+        ];
+        var stitchedDataPromise = null;
+
+        function toRelPath(url) {
+          if (typeof url !== "string" || !url) return null;
+          if (/^(?:blob:|data:|javascript:|mailto:|about:)/i.test(url)) return null;
+          for (var i = 0; i < MIRRORS.length; i++) {
+            if (url.indexOf(MIRRORS[i]) === 0) {
+              return url.slice(MIRRORS[i].length);
+            }
+          }
+          if (/^https?:\/\//i.test(url)) return null;
+          return url.replace(/^\.\//, "").replace(/^\/+/, "");
+        }
+
+        var nativeFetch = window.fetch.bind(window);
+
+        async function fetchWithMirrors(rel, init) {
+          var lastErr = null;
+          for (var i = 0; i < MIRRORS.length; i++) {
+            var target = MIRRORS[i] + rel;
+            try {
+              var res = await nativeFetch(target, init);
+              if (res && res.ok) return res;
+              lastErr = new Error("HTTP " + (res ? res.status : 0) + " for " + target);
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+          throw lastErr || new Error("Failed to fetch " + rel);
+        }
+
+        function getStitchedDataBlob() {
+          if (!stitchedDataPromise) {
+            stitchedDataPromise = (async function () {
+              var buffers = [];
+              for (var i = 0; i < DATA_PARTS.length; i++) {
+                var res = await fetchWithMirrors(DATA_PARTS[i]);
+                buffers.push(await res.arrayBuffer());
+              }
+              return new Blob(buffers, { type: "application/octet-stream" });
+            })();
+          }
+          return stitchedDataPromise;
+        }
+
+        window.fetch = async function (input, init) {
+          var rawUrl = typeof input === "string"
+            ? input
+            : (input && typeof input.url === "string" ? input.url : "");
+          var rel = toRelPath(rawUrl);
+          if (!rel) return nativeFetch(input, init);
+
+          if (rel === DATA_REL) {
+            var blob = await getStitchedDataBlob();
+            return new Response(blob, { status: 200, headers: { "Content-Type": "application/octet-stream" } });
+          }
+
+          return fetchWithMirrors(rel, init);
+        };
+
+        var OrigXHR = window.XMLHttpRequest;
+        if (OrigXHR && OrigXHR.prototype) {
+          var origOpen = OrigXHR.prototype.open;
+          var origSend = OrigXHR.prototype.send;
+
+          OrigXHR.prototype.open = function (method, url) {
+            this.__avhMethod = method;
+            this.__avhArgs = Array.prototype.slice.call(arguments, 2);
+            this.__avhRel = typeof url === "string" ? toRelPath(url) : null;
+            this.__avhIsStitchedData = (this.__avhRel === DATA_REL);
+            this.__avhIdx = 0;
+            this.__avhRetrying = false;
+            if (this.__avhRel && !this.__avhIsStitchedData) {
+              arguments[1] = MIRRORS[0] + this.__avhRel;
+            }
+            return origOpen.apply(this, arguments);
+          };
+
+          OrigXHR.prototype.send = function (body) {
+            var xhr = this;
+            xhr.__avhBody = body;
+
+            if (xhr.__avhIsStitchedData) {
+              var rt = xhr.responseType;
+              getStitchedDataBlob().then(function (blob) {
+                var blobUrl = URL.createObjectURL(blob);
+                var proxy = new OrigXHR();
+                proxy.open(xhr.__avhMethod || "GET", blobUrl, true);
+                if (rt) {
+                  try { proxy.responseType = rt; } catch (e) {}
+                }
+                proxy.onload = function () {
+                  try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+                  try {
+                    Object.defineProperty(xhr, "readyState", { value: 4, configurable: true });
+                    Object.defineProperty(xhr, "status", { value: 200, configurable: true });
+                    Object.defineProperty(xhr, "response", { value: proxy.response, configurable: true });
+                    if (proxy.responseType === "" || proxy.responseType === "text") {
+                      Object.defineProperty(xhr, "responseText", { value: proxy.responseText, configurable: true });
+                    }
+                  } catch (e) {}
+                  var ev = new Event("load");
+                  if (typeof xhr.onreadystatechange === "function") xhr.onreadystatechange(ev);
+                  if (typeof xhr.onload === "function") xhr.onload(ev);
+                  xhr.dispatchEvent(new Event("readystatechange"));
+                  xhr.dispatchEvent(ev);
+                  xhr.dispatchEvent(new Event("loadend"));
+                };
+                proxy.onerror = function (err) {
+                  try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+                  if (typeof xhr.onerror === "function") xhr.onerror(err);
+                  xhr.dispatchEvent(new Event("error"));
+                };
+                proxy.send();
+              }).catch(function (err) {
+                if (typeof xhr.onerror === "function") xhr.onerror(err);
+                xhr.dispatchEvent(new Event("error"));
+              });
+              return;
+            }
+
+            if (xhr.__avhRel && !xhr.__avhHooked) {
+              xhr.__avhHooked = true;
+              xhr.addEventListener("loadend", function () {
+                if (
+                  !xhr.__avhRetrying &&
+                  xhr.readyState === 4 &&
+                  (xhr.status === 0 || xhr.status === 403 || xhr.status === 404) &&
+                  xhr.__avhIdx + 1 < MIRRORS.length
+                ) {
+                  xhr.__avhRetrying = true;
+                  xhr.__avhIdx++;
+                  var nextUrl = MIRRORS[xhr.__avhIdx] + xhr.__avhRel;
+                  var rt = xhr.responseType;
+                  origOpen.apply(xhr, [xhr.__avhMethod, nextUrl].concat(xhr.__avhArgs || []));
+                  if (rt) {
+                    try { xhr.responseType = rt; } catch (e) {}
+                  }
+                  xhr.__avhRetrying = false;
+                  origSend.call(xhr, xhr.__avhBody);
+                }
+              });
+            }
+            return origSend.call(this, body);
+          };
+        }
+      })();
+    </script>
+
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #0b0c10;
+        color: #f4f4f5;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      #unity-container {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+      }
+      #unity-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+      }
+      #unity-loading-bar {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0b0c10;
+        z-index: 50;
+      }
+      #unity-title {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+      }
+      #unity-progress-bar-empty {
+        width: min(360px, 82vw);
+        height: 12px;
+        background: #23262f;
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid #343846;
+      }
+      #unity-progress-bar-full {
+        width: 0%;
+        height: 100%;
+        background: #3b82f6;
+        transition: width 0.12s linear;
+      }
+      #unity-credit {
+        font-size: 13px;
+        color: #a1a1aa;
+      }
+      #unity-credit a {
+        color: #60a5fa;
+        text-decoration: none;
+      }
+      #unity-warning {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: min(640px, 92vw);
+        z-index: 100;
+        font-size: 13px;
+        text-align: center;
+      }
+      #ab-cloak-btn {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 200;
+        background: rgba(18, 18, 22, 0.9);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 6px;
+        padding: 6px 12px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        cursor: pointer;
+        opacity: 0.7;
+      }
+      #ab-cloak-btn:hover {
+        opacity: 1;
+        background: #fff;
+        color: #111;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="ab-cloak-btn" type="button" onclick="openInAboutBlank()">about:blank</button>
+
+    <div id="unity-container">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+      <div id="unity-loading-bar">
+        <div id="unity-title">Apes vs Helium</div>
+        <div id="unity-progress-bar-empty"><div id="unity-progress-bar-full"></div></div>
+        <div id="unity-credit">Port by Larpman · <a href="https://wasm.rip" target="_blank" rel="noopener">wasm.rip</a></div>
+      </div>
+      <div id="unity-warning"></div>
+    </div>
+
+    <script>
+      function openInAboutBlank() {
+        var win = window.open("about:blank", "_blank");
+        if (!win || win.closed) return;
+        var clone = document.documentElement.cloneNode(true);
+        var btn = clone.querySelector("#ab-cloak-btn");
+        if (btn) btn.remove();
+        win.document.open();
+        win.document.write("<!DOCTYPE html>\n" + clone.outerHTML);
+        win.document.close();
+      }
+
+      (function () {
+        var MAX_DPR = 1.25;
+        var canvas = document.querySelector("#unity-canvas");
+        var loadingBar = document.querySelector("#unity-loading-bar");
+        var progressBarFull = document.querySelector("#unity-progress-bar-full");
+        var warningBanner = document.querySelector("#unity-warning");
+
+        function unityShowBanner(msg, type) {
+          function updateVisibility() {
+            warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+          }
+          var div = document.createElement("div");
+          div.innerHTML = msg;
+          warningBanner.appendChild(div);
+          if (type === "error") {
+            div.style.cssText = "background:#dc2626;color:#fff;padding:10px 14px;border-radius:6px;margin-top:6px;";
+          } else {
+            if (type === "warning") {
+              div.style.cssText = "background:#f59e0b;color:#111;padding:8px 12px;border-radius:6px;margin-top:6px;";
+            }
+            setTimeout(function () {
+              if (div.parentNode) warningBanner.removeChild(div);
+              updateVisibility();
+            }, 5000);
+          }
+          updateVisibility();
+        }
+
+        var mirrors = window.__AVH_MIRRORS || ["https://cdn.jsdelivr.net/gh/AlexBoops/apesvshelium-port@main/"];
+        var baseUrl = mirrors[0].replace(/\/+$/, "");
+        var buildUrl = baseUrl + "/Build";
+        var loaderUrl = buildUrl + "/ApesvsHeliumExport-Port.loader.js";
+
+        var config = {
+          arguments: [],
+          dataUrl: buildUrl + "/ApesvsHeliumExport-Port.data.unityweb",
+          frameworkUrl: buildUrl + "/ApesvsHeliumExport-Port.framework.js.unityweb",
+          codeUrl: buildUrl + "/ApesvsHeliumExport-Port.wasm.unityweb",
+          streamingAssetsUrl: baseUrl + "/StreamingAssets",
+          companyName: "Sayan",
+          productName: "Apes vs Helium",
+          productVersion: "0.2",
+          showBanner: unityShowBanner,
+          devicePixelRatio: Math.min(window.devicePixelRatio || 1, MAX_DPR),
+          autoSyncPersistentDataPath: true
+        };
+
+        var script = document.createElement("script");
+        script.src = loaderUrl;
+        script.onload = function () {
+          createUnityInstance(canvas, config, function (progress) {
+            progressBarFull.style.width = (100 * progress) + "%";
+          }).then(function (unityInstance) {
+            loadingBar.style.display = "none";
+            window.unityInstance = unityInstance;
+          }).catch(function (message) {
+            unityShowBanner(String(message), "error");
+          });
+        };
+        script.onerror = function () {
+          unityShowBanner("Failed to load Unity loader script.", "error");
+        };
+        document.body.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>
